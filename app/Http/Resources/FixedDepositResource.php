@@ -17,9 +17,13 @@ class FixedDepositResource extends JsonResource
         $calculator = app(FdCalculationService::class);
         $eval = $calculator->evaluateDeposit($this->resource);
         $principal = (float) $this->principal_amount;
+        $owner = $this->relationLoaded('user') ? $this->user : null;
 
         return [
             'id' => $this->id,
+            'user_id' => (int) $this->user_id,
+            'client_name' => $owner?->name,
+            'client_email' => $owner?->email,
             'institution_name' => $this->institution_name,
             'scheme_name' => $this->scheme_name,
             'account_number' => $this->account_number,

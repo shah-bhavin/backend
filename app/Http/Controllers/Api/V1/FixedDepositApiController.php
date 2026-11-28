@@ -7,6 +7,7 @@ use App\Enums\PayoutType;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\FixedDepositResource;
 use App\Models\FixedDeposit;
+use App\Models\User;
 use App\Services\FdCalculationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,45 +23,43 @@ class FixedDepositApiController extends Controller
     public function clients(Request $request): JsonResponse
     {
         $user = $request->user();
-        if (!in_array($user->role->value, ['admin', 'advisor', 'super_admin'], true)) {
+        if (! $this->isAdminUser($user)) {
             return response()->json(['data' => []]);
         }
 
-        $clients = \App\Models\User::query()
+        $clients = User::query()
             ->where('role', 'client')
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'phone']);
 
         return response()->json(['data' => $clients]);
     }
-    
-    public function index(Request $request): JsonResponse
+
+    public function index(Request $request): AnonymousResourceCollection
     {
         $user = $request->user();
-        $isAdmin = in_array($user->role->value, ['admin', 'advisor', 'super_admin'], true);
+        $isAdmin = $this->isAdminUser($user);
 
         $query = FixedDeposit::query()->with('user:id,name,email');
 
         // Normal user sees only their own FDs; Admin sees ALL users' FDs
-        if (!$isAdmin) {
+        if (! $isAdmin) {
             $query->where('user_id', $user->id);
         } elseif ($request->filled('user_id')) {
             $query->where('user_id', (int) $request->input('user_id'));
         }
 
-        if ($request->filled('category') && $request->input('category') !== 'all') {
-            $query->where('category', $request->input('category'));
+        $category = $request->query('category');
+        if (is_string($category) && $category !== '' && $category !== 'all') {
+            $query->where('category', $category);
         }
 
-        if ($request->filled('institution') && $request->input('institution') !== 'all') {
-            $query->where('institution_name', $request->input('institution'));
+        $institution = $request->query('institution');
+        if (is_string($institution) && $institution !== '' && $institution !== 'all') {
+            $query->where('institution_name', $institution);
         }
 
-        $deposits = $query->orderBy('maturity_date')->get();
-
-        return response()->json([
-            'data' => $deposits->map(fn(FixedDeposit $fd) => $this->serializeDeposit($fd)),
-        ]);
+        return FixedDepositResource::collection($query->orderBy('maturity_date')->get());
     }
 
     public function preview(Request $request): JsonResponse
@@ -96,11 +95,19 @@ class FixedDepositApiController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $this->validatePayload($request);
+        $targetUserId = $request->user()->id;
+
+        if ($this->isAdminUser($request->user()) && $request->filled('user_id')) {
+            $targetUserId = (int) $request->input('user_id');
+        }
 
         /** @var FixedDeposit $fd */
-        $fd = $request->user()->fixedDeposits()->create($validated);
+        $fd = FixedDeposit::query()->create([
+            ...$validated,
+            'user_id' => $targetUserId,
+        ]);
 
-        return (new FixedDepositResource($fd->fresh()))
+        return (new FixedDepositResource($fd->fresh()->load('user:id,name,email')))
             ->response()
             ->setStatusCode(201);
     }
@@ -109,7 +116,7 @@ class FixedDepositApiController extends Controller
     {
         $this->authorizeOwner($request, $fd);
 
-        return new FixedDepositResource($fd);
+        return new FixedDepositResource($fd->load('user:id,name,email'));
     }
 
     public function update(Request $request, FixedDeposit $fd): FixedDepositResource
@@ -117,9 +124,14 @@ class FixedDepositApiController extends Controller
         $this->authorizeOwner($request, $fd);
         $validated = $this->validatePayload($request);
 
-        $fd->update($validated);
+        $updateData = $validated;
+        if ($this->isAdminUser($request->user()) && $request->filled('user_id')) {
+            $updateData['user_id'] = (int) $request->input('user_id');
+        }
 
-        return new FixedDepositResource($fd->fresh());
+        $fd->update($updateData);
+
+        return new FixedDepositResource($fd->fresh()->load('user:id,name,email'));
     }
 
     public function destroy(Request $request, FixedDeposit $fd): JsonResponse
@@ -138,6 +150,7 @@ class FixedDepositApiController extends Controller
     private function validatePayload(Request $request): array
     {
         $validated = $request->validate([
+            'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'institution_name' => ['required', 'string', 'max:160'],
             'scheme_name' => ['nullable', 'string', 'max:160'],
             'account_number' => ['nullable', 'string', 'max:100'],
@@ -160,6 +173,8 @@ class FixedDepositApiController extends Controller
             ]);
         }
 
+        unset($validated['user_id']);
+
         return [
             ...$validated,
             'scheme_name' => $validated['scheme_name'] ?: null,
@@ -169,9 +184,24 @@ class FixedDepositApiController extends Controller
         ];
     }
 
+    private function isAdminUser(mixed $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if (method_exists($user, 'isAdmin') && $user->isAdmin()) {
+            return true;
+        }
+
+        $role = is_object($user->role ?? null) ? $user->role->value : ($user->role ?? '');
+
+        return in_array((string) $role, ['admin', 'advisor', 'super_admin'], true);
+    }
+
     private function authorizeOwner(Request $request, FixedDeposit $fd): void
     {
-        if ((int) $fd->user_id !== (int) $request->user()->id && ! $request->user()->isAdmin()) {
+        if ((int) $fd->user_id !== (int) $request->user()->id && ! $this->isAdminUser($request->user())) {
             abort(403, 'Unauthorized access to this Fixed Deposit.');
         }
     }
