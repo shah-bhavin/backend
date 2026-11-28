@@ -17,24 +17,50 @@ class FixedDepositApiController extends Controller
 {
     public function __construct(
         private readonly FdCalculationService $calculator
-    ) {
-    }
+    ) {}
 
-    public function index(Request $request): AnonymousResourceCollection
+    public function clients(Request $request): JsonResponse
     {
-        $query = $request->user()->fixedDeposits()->orderBy('maturity_date');
-
-        $category = $request->query('category');
-        if (is_string($category) && $category !== '' && $category !== 'all') {
-            $query->where('category', $category);
+        $user = $request->user();
+        if (!in_array($user->role->value, ['admin', 'advisor', 'super_admin'], true)) {
+            return response()->json(['data' => []]);
         }
 
-        $institution = $request->query('institution');
-        if (is_string($institution) && $institution !== '' && $institution !== 'all') {
-            $query->where('institution_name', $institution);
+        $clients = \App\Models\User::query()
+            ->where('role', 'client')
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'phone']);
+
+        return response()->json(['data' => $clients]);
+    }
+    
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $isAdmin = in_array($user->role->value, ['admin', 'advisor', 'super_admin'], true);
+
+        $query = FixedDeposit::query()->with('user:id,name,email');
+
+        // Normal user sees only their own FDs; Admin sees ALL users' FDs
+        if (!$isAdmin) {
+            $query->where('user_id', $user->id);
+        } elseif ($request->filled('user_id')) {
+            $query->where('user_id', (int) $request->input('user_id'));
         }
 
-        return FixedDepositResource::collection($query->get());
+        if ($request->filled('category') && $request->input('category') !== 'all') {
+            $query->where('category', $request->input('category'));
+        }
+
+        if ($request->filled('institution') && $request->input('institution') !== 'all') {
+            $query->where('institution_name', $request->input('institution'));
+        }
+
+        $deposits = $query->orderBy('maturity_date')->get();
+
+        return response()->json([
+            'data' => $deposits->map(fn(FixedDeposit $fd) => $this->serializeDeposit($fd)),
+        ]);
     }
 
     public function preview(Request $request): JsonResponse

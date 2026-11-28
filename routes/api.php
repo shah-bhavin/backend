@@ -11,12 +11,19 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum'])->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
-
         Route::get('/portfolio/summary', [PortfolioApiController::class, 'summary']);
         Route::get('/portfolio/advisor', [PortfolioApiController::class, 'advisor']);
         Route::get('/portfolio/statement.pdf', [PortfolioApiController::class, 'downloadStatementPdf']);
 
+        // Clients list for Admin dropdown
+        Route::get('/clients', [FixedDepositApiController::class, 'clients']);
+
+        //Route::apiResource('fds', FixedDepositApiController::class);
+        //Route::post('/fds/preview', [FixedDepositApiController::class, 'preview']);
+        Route::get('/fds', [FixedDepositApiController::class, 'index']);
         Route::post('/fds/preview', [FixedDepositApiController::class, 'preview']);
-        Route::apiResource('fds', FixedDepositApiController::class);
+        Route::post('/fds', [FixedDepositApiController::class, 'store']);
+        Route::put('/fds/{fixedDeposit}', [FixedDepositApiController::class, 'update']);
+        Route::delete('/fds/{fixedDeposit}', [FixedDepositApiController::class, 'destroy']);
     });
 });
