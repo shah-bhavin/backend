@@ -26,7 +26,7 @@ class Dashboard extends Component
 
     public function render(FdCalculationService $calculator): View
     {
-        $allFds = FixedDeposit::query()->with('client')->orderBy('maturity_date')->get();
+        $allFds = FixedDeposit::query()->with('user')->orderBy('maturity_date')->get();
         $summary = $calculator->summarizePortfolio($allFds);
 
         $activeClientsCount = User::query()
