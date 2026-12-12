@@ -12,7 +12,7 @@
         }
         .header-table {
             width: 100%;
-            border-bottom: 2px solid #059669;
+            border-bottom: 2px solid #1e3a8a;
             padding-bottom: 12px;
             margin-bottom: 18px;
         }
@@ -29,10 +29,10 @@
             display: inline-block;
             margin-top: 3px;
             padding: 2px 6px;
-            background: #ecfdf5;
-            border: 1px solid #a7f3d0;
+            background: #eef2ff;
+            border: 1px solid #c7d2fe;
             border-radius: 4px;
-            color: #065f46;
+            color: #1e3a8a;
             font-size: 9px;
             font-weight: bold;
         }
@@ -70,7 +70,10 @@
             color: #0f172a;
         }
         .summary-value.accent {
-            color: #047857;
+            color: #1e3a8a;
+        }
+        .summary-value.gold {
+            color: #b45309;
         }
         .data-table {
             width: 100%;
@@ -78,8 +81,8 @@
             margin-bottom: 16px;
         }
         .data-table th {
-            background: #f1f5f9;
-            color: #334155;
+            background: #eef2ff;
+            color: #1e3a8a;
             font-size: 9.5px;
             text-transform: uppercase;
             text-align: left;
@@ -125,7 +128,7 @@
                 @endif
             </td>
             <td style="text-align: right; vertical-align: top;">
-                <div style="font-size: 14px; font-weight: bold; color: #047857;">
+                <div style="font-size: 14px; font-weight: bold; color: #1e3a8a;">
                     {{ $showAllUsers ? 'ALL USERS FD STATEMENT' : 'FIXED DEPOSIT STATEMENT' }}
                 </div>
                 <div class="muted">Generated: {{ $generatedAt->format('d M Y, h:i A') }}</div>
@@ -161,7 +164,7 @@
             </td>
             <td class="summary-card">
                 <div class="summary-label">Accrued Gain</div>
-                <div class="summary-value">{{ $summaryFormatted['accrued_gain'] }}</div>
+                <div class="summary-value gold">{{ $summaryFormatted['accrued_gain'] }}</div>
             </td>
             <td class="summary-card">
                 <div class="summary-label">Maturity Payout</div>
