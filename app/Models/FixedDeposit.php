@@ -71,7 +71,9 @@ class FixedDeposit extends Model
             ]);
 
             $fd->maturity_date = $computed['maturity_date'];
-            $fd->maturity_amount = $computed['maturity_amount'];
+            if ($fd->maturity_amount === null || $fd->maturity_amount === '') {
+                $fd->maturity_amount = $computed['maturity_amount'];
+            }
         });
     }
 

@@ -179,7 +179,7 @@ class FdManager extends Component
 
     public function updatedMaturityAmount($value): void
     {
-        $this->useAutoMaturity = trim((string) $value) === '';
+        $this->useAutoMaturity = false;
     }
 
     public function autoCalculateMaturityAmount(FdCalculationService $calculator): void
@@ -258,10 +258,21 @@ class FdManager extends Component
             'compounding_frequency' => $this->compounding_frequency,
         ]);
 
-        $hasExplicitMaturity = trim((string) $this->maturity_amount) !== '';
-        $finalMaturityAmount = $hasExplicitMaturity
-            ? round((float) $this->maturity_amount, 2)
-            : round((float) $schedule['maturity_amount'], 2);
+        // $hasExplicitMaturity = trim((string) $this->maturity_amount) !== '';
+        // $finalMaturityAmount = $hasExplicitMaturity
+        //     ? round((float) $this->maturity_amount, 2)
+        //     : round((float) $schedule['maturity_amount'], 2);
+
+        // Always save the maturity amount entered by the user.
+        // Calculate only when the field is empty.
+
+        $enteredMaturityAmount = trim((string) $this->maturity_amount);
+
+        if ($enteredMaturityAmount !== '') {
+            $finalMaturityAmount = round((float) $enteredMaturityAmount, 2);
+        } else {
+            $finalMaturityAmount = round((float) $schedule['maturity_amount'], 2);
+        }
 
         $ownerId = $this->isAdmin ? (int) $this->selected_user_id : (int) Auth::id();
 
