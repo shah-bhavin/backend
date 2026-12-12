@@ -50,8 +50,6 @@ class FdCalculationService
             payoutType: $payoutType,
         );
 
-        // For non-cumulative FDs, periodic interest is paid out during tenure; principal returns at maturity.
-        // For cumulative FDs, principal + accumulated interest is paid at maturity.
         $maturityAmount = $payoutType === PayoutType::Cumulative
             ? round($principal + $totalInterest, 2)
             : round($principal, 2);
@@ -61,6 +59,34 @@ class FdCalculationService
             'maturity_amount' => $maturityAmount,
             'total_interest' => round($totalInterest, 2),
             'tenure_years' => round($years, 6),
+        ];
+    }
+
+    /**
+     * Derive months and days between start_date and maturity_date.
+     *
+     * @return array{tenure_months: int, tenure_days: int}
+     */
+    public function computeTenureFromDates(string|CarbonInterface $startDate, string|CarbonInterface $maturityDate): array
+    {
+        $start = $this->parseDate($startDate);
+        $maturity = $this->parseDate($maturityDate);
+
+        if ($maturity->lessThanOrEqualTo($start)) {
+            return ['tenure_months' => 0, 'tenure_days' => 1];
+        }
+
+        $months = (int) $start->diffInMonths($maturity, false);
+        $afterMonths = $start->copy()->addMonthsNoOverflow($months);
+        $days = max(0, (int) $afterMonths->diffInDays($maturity, false));
+
+        if ($months === 0 && $days === 0) {
+            $days = 1;
+        }
+
+        return [
+            'tenure_months' => $months,
+            'tenure_days' => $days,
         ];
     }
 
@@ -110,8 +136,6 @@ class FdCalculationService
             );
         }
 
-        // For non-cumulative FDs, accrued holding gain reflects interest earned to date while principal stays intact.
-        // For cumulative FDs, current value is principal + accrued interest.
         $currentValue = $payoutType === PayoutType::Cumulative
             ? round($principal + $accruedInterest, 2)
             : round($principal, 2);
@@ -203,22 +227,22 @@ class FdCalculationService
         float $years,
         CompoundingFrequency $compounding,
         PayoutType $payoutType
-    ): float {
-        if ($principal <= 0.0 || $annualRatePercent <= 0.0 || $years <= 0.0) {
-            return 0.0;
-        }
+        ): float {
+            if ($principal <= 0.0 || $annualRatePercent <= 0.0 || $years <= 0.0) {
+                return 0.0;
+            }
 
-        $rate = $annualRatePercent / 100.0;
+            $rate = $annualRatePercent / 100.0;
 
-        if ($compounding === CompoundingFrequency::Simple || $payoutType === PayoutType::NonCumulative) {
-            return $principal * $rate * $years;
-        }
+            if ($compounding === CompoundingFrequency::Simple || $payoutType === PayoutType::NonCumulative) {
+                return $principal * $rate * $years;
+            }
 
-        $n = $compounding->periodsPerYear();
-        $totalPeriods = $n * $years;
-        $amount = $principal * pow(1.0 + ($rate / $n), $totalPeriods);
+            $n = $compounding->periodsPerYear();
+            $totalPeriods = $n * $years;
+            $amount = $principal * pow(1.0 + ($rate / $n), $totalPeriods);
 
-        return max(0.0, $amount - $principal);
+            return max(0.0, $amount - $principal);
     }
 
     private function formatIndianGrouping(string $digits): string

@@ -2,12 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\UserRole;
-use App\Models\User;
 use App\Services\StatementPdfService;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
-use Illuminate\View\View;
+use Illuminate\Support\Facades\Auth;
 
 class StatementController extends Controller
 {
@@ -16,32 +13,30 @@ class StatementController extends Controller
     ) {
     }
 
-    public function clientPdf(Request $request): Response
+    public function pdf(Request $request)
     {
+        $user = Auth::user();
         $category = $request->query('category');
-        $categoryValue = is_string($category) ? $category : null;
+        $data = $this->statementPdfService->buildStatementData($user, $category);
 
-        return $this->statementPdfService->downloadPdf($request->user(), $categoryValue);
+        if (class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('statements.fd-portfolio-pdf', $data);
+            $filename = !empty($data['isAdminStatement'])
+                ? 'all-users-fd-statement.pdf'
+                : 'fd-statement-' . $user->id . '.pdf';
+
+            return $pdf->download($filename);
+        }
+
+        return response()->view('statements.fd-portfolio-pdf', $data);
     }
 
-    public function clientPrint(Request $request): View
+    public function print(Request $request)
     {
+        $user = Auth::user();
         $category = $request->query('category');
-        $categoryValue = is_string($category) ? $category : null;
-
-        $data = $this->statementPdfService->buildStatementData($request->user(), $categoryValue);
-        $data['isPrintView'] = true;
+        $data = $this->statementPdfService->buildStatementData($user, $category);
 
         return view('statements.fd-portfolio-print', $data);
-    }
-
-    public function adminClientPdf(Request $request, User $client): Response
-    {
-        abort_unless($client->role === UserRole::Client, 404);
-
-        $category = $request->query('category');
-        $categoryValue = is_string($category) ? $category : null;
-
-        return $this->statementPdfService->downloadPdf($client, $categoryValue);
     }
 }
