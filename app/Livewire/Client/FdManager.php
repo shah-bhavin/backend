@@ -45,12 +45,41 @@ class FdManager extends Component
     public bool $useAutoMaturity = true;
     public ?string $nominee_name = null;
     public ?string $notes = null;
+    public string $maturityFilter = 'all'; // all | 7 | 15 | 30 | custom
+    public ?int $customMaturityDays = null;
 
     public function mount(): void
     {
         $this->start_date = now()->toDateString();
         $this->maturity_date = now()->addMonthsNoOverflow(12)->toDateString();
         $this->selected_user_id = Auth::id();
+    }
+
+    public function setMaturityFilter(string $filter): void
+    {
+        $this->maturityFilter = $filter;
+
+        if ($filter !== 'custom') {
+            $this->customMaturityDays = null;
+        }
+    }
+
+    private function applyMaturityFilter($query)
+    {
+        $today = now()->startOfDay();
+
+        return match ($this->maturityFilter) {
+            '7' => $query->whereBetween('maturity_date', [$today->toDateString(), $today->copy()->addDays(7)->toDateString()]),
+            '15' => $query->whereBetween('maturity_date', [$today->toDateString(), $today->copy()->addDays(15)->toDateString()]),
+            '30' => $query->whereBetween('maturity_date', [$today->toDateString(), $today->copy()->addDays(30)->toDateString()]),
+            'custom' => $this->customMaturityDays && $this->customMaturityDays > 0
+                ? $query->whereBetween('maturity_date', [
+                    $today->toDateString(),
+                    $today->copy()->addDays((int) $this->customMaturityDays)->toDateString(),
+                ])
+                : $query,
+            default => $query,
+        };
     }
 
     public function getIsAdminProperty(): bool
@@ -359,18 +388,98 @@ class FdManager extends Component
         ];
     }
 
+    // public function render(FdCalculationService $calculator)
+    // {
+    //     $baseQuery = FixedDeposit::query()->with('user:id,name,email');
+    //     $baseQuery = $this->applyMaturityFilter($baseQuery);
+    //     $today = now()->startOfDay();
+    //     $maturityCounts = [
+    //         '7' => (clone $scopedQuery)->whereBetween('maturity_date', [$today->toDateString(), $today->copy()->addDays(7)->toDateString()])->count(),
+    //         '15' => (clone $scopedQuery)->whereBetween('maturity_date', [$today->toDateString(), $today->copy()->addDays(15)->toDateString()])->count(),
+    //         '30' => (clone $scopedQuery)->whereBetween('maturity_date', [$today->toDateString(), $today->copy()->addDays(30)->toDateString()])->count(),
+    //     ];
+
+
+    //     if (! $this->isAdmin) {
+    //         $baseQuery->where('user_id', Auth::id());
+    //     } elseif ($this->clientFilter !== 'all') {
+    //         $baseQuery->where('user_id', (int) $this->clientFilter);
+    //     }
+
+    //     $allUserFds = (clone $baseQuery)->get();
+    //     $institutions = $allUserFds->pluck('institution_name')->filter()->unique()->sort()->values();
+
+    //     if ($this->categoryFilter !== 'all') {
+    //         $baseQuery->where('category', $this->categoryFilter);
+    //     }
+    //     if ($this->institutionFilter !== 'all') {
+    //         $baseQuery->where('institution_name', $this->institutionFilter);
+    //     }
+
+    //     match ($this->sortBy) {
+    //         'principal_desc' => $baseQuery->orderByDesc('principal_amount'),
+    //         'rate_desc' => $baseQuery->orderByDesc('interest_rate'),
+    //         default => $baseQuery->orderBy('maturity_date'),
+    //     };
+
+    //     $deposits = $baseQuery->get();
+    //     $summary = $calculator->summarizePortfolio($deposits);
+
+    //     $rows = $deposits->map(function (FixedDeposit $fd) use ($calculator) {
+    //         $eval = $calculator->evaluateDeposit($fd);
+    //         return [
+    //             'fd' => $fd,
+    //             'principal' => $calculator->formatInr((float) $fd->principal_amount, true),
+    //             'current_value' => $calculator->formatInr($eval['current_value'], true),
+    //             'accrued_gain' => $calculator->formatInr($eval['accrued_gain'], true),
+    //             'maturity_payout' => $calculator->formatInr((float) $fd->maturity_amount, true),
+    //         ];
+    //     });
+
+    //     $clients = $this->isAdmin
+    //         ? User::where('role', 'client')->orderBy('name')->get(['id', 'name', 'email'])
+    //         : collect();
+
+    //     return view('livewire.client.fd-manager', [
+    //         'isAdmin' => $this->isAdmin,
+    //         'clients' => $clients,
+    //         'advisor' => AdvisorSetting::current(),
+    //         'categories' => FdCategory::cases(),
+    //         'payoutTypes' => PayoutType::cases(),
+    //         'compoundingOptions' => CompoundingFrequency::cases(),
+    //         'payoutFrequencies' => PayoutFrequency::cases(),
+    //         'institutions' => $institutions,
+    //         'rows' => $rows,
+    //         'summaryFormatted' => [
+    //             'fd_count' => $summary['fd_count'],
+    //             'total_invested' => $calculator->formatInr($summary['total_invested'], true),
+    //             'current_value' => $calculator->formatInr($summary['current_value'], true),
+    //             'accrued_gain' => $calculator->formatInr($summary['accrued_gain'], true),
+    //             'maturity_payout' => $calculator->formatInr($summary['maturity_payout'], true),
+    //         ],
+    //     ]);
+    // }
+
     public function render(FdCalculationService $calculator)
     {
-        $baseQuery = FixedDeposit::query()->with('user:id,name,email');
+        $scopedQuery = FixedDeposit::query()->with('user:id,name,email');
 
         if (! $this->isAdmin) {
-            $baseQuery->where('user_id', Auth::id());
+            $scopedQuery->where('user_id', Auth::id());
         } elseif ($this->clientFilter !== 'all') {
-            $baseQuery->where('user_id', (int) $this->clientFilter);
+            $scopedQuery->where('user_id', (int) $this->clientFilter);
         }
 
-        $allUserFds = (clone $baseQuery)->get();
-        $institutions = $allUserFds->pluck('institution_name')->filter()->unique()->sort()->values();
+        $today = now()->startOfDay();
+        $maturityCounts = [
+            '7' => (clone $scopedQuery)->whereBetween('maturity_date', [$today->toDateString(), $today->copy()->addDays(7)->toDateString()])->count(),
+            '15' => (clone $scopedQuery)->whereBetween('maturity_date', [$today->toDateString(), $today->copy()->addDays(15)->toDateString()])->count(),
+            '30' => (clone $scopedQuery)->whereBetween('maturity_date', [$today->toDateString(), $today->copy()->addDays(30)->toDateString()])->count(),
+        ];
+
+        $institutions = (clone $scopedQuery)->pluck('institution_name')->filter()->unique()->sort()->values();
+
+        $baseQuery = (clone $scopedQuery);
 
         if ($this->categoryFilter !== 'all') {
             $baseQuery->where('category', $this->categoryFilter);
@@ -378,6 +487,8 @@ class FdManager extends Component
         if ($this->institutionFilter !== 'all') {
             $baseQuery->where('institution_name', $this->institutionFilter);
         }
+
+        $baseQuery = $this->applyMaturityFilter($baseQuery);
 
         match ($this->sortBy) {
             'principal_desc' => $baseQuery->orderByDesc('principal_amount'),
@@ -412,6 +523,7 @@ class FdManager extends Component
             'compoundingOptions' => CompoundingFrequency::cases(),
             'payoutFrequencies' => PayoutFrequency::cases(),
             'institutions' => $institutions,
+            'maturityCounts' => $maturityCounts,
             'rows' => $rows,
             'summaryFormatted' => [
                 'fd_count' => $summary['fd_count'],

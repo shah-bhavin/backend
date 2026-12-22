@@ -29,14 +29,23 @@ $greeting = $hour < 12 ? 'GOOD MORNING' : ($hour < 17 ? 'GOOD AFTERNOON' : 'GOOD
                                 </div>
                             </div>
 
+                            @php
+                            $statementParams = array_filter([
+                            'category' => $categoryFilter !== 'all' ? $categoryFilter : null,
+                            'institution' => $institutionFilter !== 'all' ? $institutionFilter : null,
+                            'maturity' => $maturityFilter !== 'all' ? $maturityFilter : null,
+                            'days' => $maturityFilter === 'custom' ? $customMaturityDays : null,
+                            'client_id' => ($isAdmin && $clientFilter !== 'all') ? $clientFilter : null,
+                            ], fn ($v) => $v !== null && $v !== '');
+                            @endphp
+
                             <div class="flex items-center gap-2 shrink-0">
-                                <a href="{{ route('client.statement.pdf', ['category' => $categoryFilter]) }}"
-                                    title="Export PDF"
+                                <a href="{{ route('client.statement.pdf', $statementParams) }}" title="Export PDF"
                                     class="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition">
                                     PDF
                                 </a>
-                                <a href="{{ route('client.statement.print', ['category' => $categoryFilter]) }}"
-                                    target="_blank" title="Print View"
+                                <a href="{{ route('client.statement.print', $statementParams) }}" target="_blank"
+                                    title="Print View"
                                     class="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition">
                                     Print
                                 </a>
@@ -87,6 +96,33 @@ $greeting = $hour < 12 ? 'GOOD MORNING' : ($hour < 17 ? 'GOOD AFTERNOON' : 'GOOD
                         </button>
                         @endforeach
                     </div>
+
+                    {{-- Maturity Filter Chips --}}
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button wire:click="setMaturityFilter('all')" type="button"
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold border {{ $maturityFilter === 'all' ? 'bg-indigo-900 text-white border-indigo-900' : 'bg-white text-slate-700 border-slate-300' }}">
+                            All Maturities
+                        </button>
+
+                        @foreach ([7 => '7 Days', 15 => '15 Days', 30 => '30 Days'] as $days => $label)
+                        <button wire:click="setMaturityFilter('{{ $days }}')" type="button"
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold border {{ $maturityFilter === (string) $days ? 'bg-indigo-900 text-white border-indigo-900' : 'bg-white text-slate-700 border-slate-300' }}">
+                            {{ $label }} ({{ $maturityCounts[$days] ?? 0 }})
+                        </button>
+                        @endforeach
+
+                        <button wire:click="setMaturityFilter('custom')" type="button"
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold border {{ $maturityFilter === 'custom' ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-white text-slate-700 border-slate-300' }}">
+                            Custom
+                        </button>
+
+                        @if ($maturityFilter === 'custom')
+                        <input wire:model.live.debounce.300ms="customMaturityDays" type="number" min="1" max="3650"
+                            placeholder="Days (e.g. 60)"
+                            class="w-36 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-900 bg-white focus:border-indigo-800 focus:outline-none">
+                        @endif
+                    </div>
+                    {{-- Maturity Filter Chips --}}
 
                     {{-- Admin Client Filter & Institution Filter --}}
                     <div class="space-y-2.5">
@@ -456,4 +492,127 @@ $greeting = $hour < 12 ? 'GOOD MORNING' : ($hour < 17 ? 'GOOD AFTERNOON' : 'GOOD
                         </div>
                     </div>
                     @endif
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    @php
+                $rawWhatsapp = $advisor->whatsapp_number
+                ?? $advisor->whatsapp
+                ?? $advisor->phone
+                ?? '';
+                $whatsappDigits = preg_replace('/\D+/', '', (string) $rawWhatsapp);
+                if (strlen($whatsappDigits) === 10) {
+                $whatsappDigits = '91' . $whatsappDigits;
+                }
+
+                $maturityText = match ($maturityFilter ?? 'all') {
+                '7' => 'within 7 days',
+                '15' => 'within 15 days',
+                '30' => 'within 30 days',
+                'custom' => !empty($customMaturityDays) ? "within {$customMaturityDays} days" : 'all maturities',
+                default => 'all maturities',
+                };
+
+                $waMessage = "Hello Admin, I need assistance regarding my FD portfolio.\n"
+                . "Client: {$userName}\n"
+                . "Category: " . ($categoryFilter === 'all' ? 'All' : $categoryFilter) . "\n"
+                . "Bank: " . ($institutionFilter === 'all' ? 'All' : $institutionFilter) . "\n"
+                . "Maturity: {$maturityText}";
+
+                $waUrl = $whatsappDigits !== ''
+                ? 'https://wa.me/' . $whatsappDigits . '?text=' . urlencode($waMessage)
+                : '#';
+                @endphp
+
+                    {{-- Bottom Sticky CTA Bar + WhatsApp Popup --}}
+                    <div x-data="{ openWaModal: false }"
+                        class="fixed bottom-0 inset-x-0 z-20 bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-2.5">
+                        <div class="max-w-5xl mx-auto space-y-2">
+                            <button wire:click="openCreateModal" type="button"
+                                class="w-full h-11 rounded-full bg-indigo-900 hover:bg-blue-950 text-white text-sm sm:text-base font-extrabold shadow-md transition flex items-center justify-center gap-2">
+                                <span>+ Add your deposit details</span>
+                            </button>
+
+                            <button @click="openWaModal = true" type="button"
+                                class="w-full h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-sm transition flex items-center justify-center gap-2">
+                                <span>Contact To admin</span>
+                            </button>
+                        </div>
+
+                        {{-- WhatsApp Popup Modal --}}
+                        <div x-show="openWaModal" x-cloak
+                            class="!mt-0 fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3 sm:p-4"
+                            @keydown.escape.window="openWaModal = false">
+                            <div @click.outside="openWaModal = false"
+                                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 shadow-2xl space-y-4">
+                                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                                    <div>
+                                        <h3 class="text-base font-extrabold text-slate-900">Contact To admin</h3>
+                                        <p class="text-xs text-slate-500">Send your current FD filter details on
+                                            WhatsApp</p>
+                                    </div>
+                                    <button @click="openWaModal = false" type="button" aria-label="Close popup"
+                                        class="h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center">
+                                        &times;
+                                    </button>
+                                </div>
+
+                                <div
+                                    class="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 whitespace-pre-line">
+                                    {{ $waMessage }}</div>
+
+                                @if ($whatsappDigits !== '')
+                                <div class="grid grid-cols-2 gap-2.5">
+                                    <button @click="openWaModal = false" type="button"
+                                        class="h-10 rounded-2xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                                        Cancel
+                                    </button>
+                                    <a href="{{ $waUrl }}" target="_blank" rel="noopener noreferrer"
+                                        class="h-10 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center">
+                                        Open WhatsApp
+                                    </a>
+                                </div>
+                                @else
+                                <div
+                                    class="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 font-semibold">
+                                    Advisor WhatsApp number is not configured yet. Please update it in Advisor Settings.
+                                </div>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
                 </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
