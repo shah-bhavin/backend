@@ -6,9 +6,9 @@
     <title>Create Account — {{ \App\Models\AdvisorSetting::current()->firm_name }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="min-h-screen bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-700 flex items-center justify-center p-4">
+<body class="min-h-screen flex items-center justify-center px-4 py-8">
     @php $advisor = \App\Models\AdvisorSetting::current(); @endphp
-    <div class="w-full max-w-md bg-white rounded-3xl border border-indigo-100 shadow-2xl p-6 sm:p-8">
+    <div class="w-full max-w-md rounded-3xl bg-white/95 backdrop-blur border border-sky-200 shadow-xl p-6 sm:p-7">
         <div class="flex items-center gap-3 mb-5">
             @if ($advisor->logo_url)
                 <img src="{{ $advisor->logo_url }}" alt="{{ $advisor->firm_name }}" class="h-11 w-11 rounded-xl object-cover border border-indigo-100">
@@ -71,7 +71,7 @@
                     class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-800 focus:outline-none">
             </div>
 
-            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-indigo-900 hover:bg-blue-950 text-white font-bold text-sm transition shadow-sm">
+            <button type="submit" class="w-full py-2.5 px-4 bg-sky-700 hover:bg-sky-800 text-white font-extrabold rounded-2xl font-bold text-sm transition shadow-sm">
                 Create Account
             </button>
         </form>
@@ -82,6 +82,7 @@
                 Sign In
             </a>
         </p>
+        
     </div>
 </body>
 </html>

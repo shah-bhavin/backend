@@ -18,11 +18,14 @@ Route::middleware('guest')->group(function () {
     // Sign Up Routes (Connected with Login)
     Route::get('/register', [WebAuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [WebAuthController::class, 'register'])->name('register.submit');
+
+    Route::get('/forgot-password', [WebAuthController::class, 'showForgotPassword'])->name('password.request');
+    Route::post('/forgot-password', [WebAuthController::class, 'sendResetLink'])->name('password.email');
+    Route::get('/reset-password/{token}', [WebAuthController::class, 'showResetPassword'])->name('password.reset');
+    Route::post('/reset-password', [WebAuthController::class, 'resetPassword'])->name('password.store');
 });
 
-Route::middleware('auth')->group(function () {
-    Route::post('/logout', [WebAuthController::class, 'logout'])->name('logout');
-
+Route::middleware('auth', 'verified')->group(function () {
     // Single Unified Page for BOTH Admin & Client
     Route::get('/portfolio', FdManager::class)->name('portfolio');
 
@@ -38,4 +41,19 @@ Route::middleware('auth')->group(function () {
 
     // Advisor White-Label Settings (Admin only)
     Route::get('/admin/settings', AdvisorSettings::class)->name('admin.settings');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [WebAuthController::class, 'logout'])->name('logout');
+
+    Route::get('/email/verify', [WebAuthController::class, 'showVerifyNotice'])
+        ->name('verification.notice');
+
+    Route::get('/email/verify/{id}/{hash}', [WebAuthController::class, 'verifyEmail'])
+        ->middleware(['signed', 'throttle:6,1'])
+        ->name('verification.verify');
+
+    Route::post('/email/verification-notification', [WebAuthController::class, 'resendVerificationEmail'])
+        ->middleware('throttle:6,1')
+        ->name('verification.send');
 });
